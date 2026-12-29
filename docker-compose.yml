@@ -1,0 +1,58 @@
+services:
+  apicurio-registry-db:
+    image: postgres:16-alpine
+    container_name: apicurio-registry-db
+    environment:
+      - POSTGRES_DB=apicurio
+      - POSTGRES_USER=apicurio
+      - POSTGRES_PASSWORD=${APICURIO_DB_PASSWORD:-apicurio}
+    volumes:
+      - apicurio-db-data:/var/lib/postgresql/data
+    networks:
+      - apicurio-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apicurio -d apicurio"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  apicurio-registry:
+    image: apicurio/apicurio-registry:3.3.7
+    container_name: apicurio-registry
+    environment:
+      - APICURIO_STORAGE_KIND=sql
+      - APICURIO_STORAGE_SQL_KIND=postgresql
+      - APICURIO_DATASOURCE_URL=jdbc:postgresql://apicurio-registry-db:5432/apicurio
+      - APICURIO_DATASOURCE_USERNAME=apicurio
+      - APICURIO_DATASOURCE_PASSWORD=${APICURIO_DB_PASSWORD:-apicurio}
+      - APICURIO_REST_DELETION_ARTIFACT_VERSION_ENABLED=true
+    ports:
+      - "8080:8080"
+    depends_on:
+      apicurio-registry-db:
+        condition: service_healthy
+    networks:
+      - apicurio-net
+    restart: unless-stopped
+
+  apicurio-registry-ui:
+    image: apicurio/apicurio-registry-ui:3.3.7
+    container_name: apicurio-registry-ui
+    environment:
+      - REGISTRY_API_URL=http://localhost:8080/apis/registry/v3
+    ports:
+      - "8888:8080"
+    depends_on:
+      - apicurio-registry
+    networks:
+      - apicurio-net
+    restart: unless-stopped
+
+networks:
+  apicurio-net:
+    name: apicurio-net
+
+volumes:
+  apicurio-db-data:
+    name: apicurio-db-data
